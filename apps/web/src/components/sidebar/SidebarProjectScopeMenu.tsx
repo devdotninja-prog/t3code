@@ -1,10 +1,20 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
+import type { ProjectSpace } from "@t3tools/client-runtime/state/project-spaces";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { part, plural, T, useGT } from "gt-react";
-import { CheckIcon, FolderIcon, FolderPlusIcon, ListFilterIcon, SettingsIcon } from "lucide-react";
+import {
+  CheckIcon,
+  FolderIcon,
+  FolderPlusIcon,
+  LayersIcon,
+  LayersPlusIcon,
+  ListFilterIcon,
+  PencilIcon,
+  SettingsIcon,
+} from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -40,6 +50,7 @@ import { TooltipScrollDismissArea } from "../ui/tooltip";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
 
 const ALL_PROJECTS_SCOPE_VALUE = "all";
+const ADD_SPACE_ITEM_VALUE = "add-space";
 
 const EMPTY_PROJECT_GROUP_MAP: ReadonlyMap<string, SidebarProjectSnapshot> = new Map();
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
@@ -72,6 +83,10 @@ export interface SidebarProjectScopeMenuProps {
   readonly scopeGroups: readonly SidebarProjectSnapshot[];
   readonly scopedProjectGroups: readonly SidebarProjectSnapshot[];
   readonly projectScopeKeys: readonly string[];
+  readonly spaces: readonly ProjectSpace<SidebarProjectSnapshot>[];
+  readonly activeSpace: ProjectSpace<SidebarProjectSnapshot> | null;
+  /** Opens the space editor; null creates a space. */
+  readonly onEditSpace: (space: ProjectSpace<SidebarProjectSnapshot> | null) => void;
   readonly showProjectEnvironments: boolean;
   readonly primaryEnvironmentId: EnvironmentId | null;
   readonly environmentMachineById: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
@@ -94,6 +109,9 @@ export function SidebarProjectScopeMenu({
   scopeGroups,
   scopedProjectGroups,
   projectScopeKeys,
+  spaces,
+  activeSpace,
+  onEditSpace,
   showProjectEnvironments,
   primaryEnvironmentId,
   environmentMachineById,
@@ -123,8 +141,9 @@ export function SidebarProjectScopeMenu({
             },
           )}`;
 
-  const projectLabel =
-    scopedProjectGroups.length > 0
+  const projectLabel = activeSpace
+    ? gt`Space: ${{ space: activeSpace.name }}`
+    : scopedProjectGroups.length > 0
       ? gt`Projects: ${{ projects: scopedProjectGroups.map((project) => project.displayName).join(", ") }}`
       : gt`Projects`;
   const [menuState, dispatchMenu] = useReducer(reduceSidebarProjectScopeMenuState, {
@@ -143,7 +162,9 @@ export function SidebarProjectScopeMenu({
   // without allocating row maps or search sets.
   const baseKeys: readonly string[] = [
     ADD_PROJECT_SCOPE_ITEM_VALUE,
+    ...(scopeGroups.length > 0 ? [ADD_SPACE_ITEM_VALUE] : []),
     ALL_PROJECTS_SCOPE_VALUE,
+    ...spaces.map((space) => space.key),
     ...scopeGroups.map((project) => project.projectKey),
   ];
   const projectGroupByScopeKey: ReadonlyMap<string, SidebarProjectSnapshot> = hasPopupContent
@@ -157,34 +178,38 @@ export function SidebarProjectScopeMenu({
     ? new Set(projectScopeKeys)
     : EMPTY_STRING_SET;
 
-  const selectedKey =
-    projectScopeKeys.length > 1
+  const selectedKey = activeSpace
+    ? activeSpace.key
+    : projectScopeKeys.length > 1
       ? null
       : (orderedKeys.find((key) => key === (projectScopeKeys[0] ?? ALL_PROJECTS_SCOPE_VALUE)) ??
         ALL_PROJECTS_SCOPE_VALUE);
 
   const initialSelectedIndex =
-    hasPopupContent && projectScopeKeys.length > 0 ? orderedKeys.indexOf(projectScopeKeys[0]!) : -1;
+    hasPopupContent && projectScopeKeys.length > 0
+      ? orderedKeys.indexOf(activeSpace?.key ?? projectScopeKeys[0]!)
+      : -1;
 
   const normalizedQuery = hasPopupContent ? menuState.query.trim().normalize("NFC") : "";
   const filteredKeys: readonly string[] =
     !hasPopupContent || normalizedQuery.length === 0
       ? orderedKeys
       : orderedKeys.filter((key) => {
-          if (key === ALL_PROJECTS_SCOPE_VALUE || key === ADD_PROJECT_SCOPE_ITEM_VALUE) {
-            return false;
-          }
-          const project = projectGroupByScopeKey.get(key);
-          return (
-            project !== undefined &&
-            baseFilter.contains(project.displayName.normalize("NFC"), normalizedQuery)
-          );
+          const name =
+            projectGroupByScopeKey.get(key)?.displayName ??
+            spaces.find((space) => space.key === key)?.name;
+          return name !== undefined && baseFilter.contains(name.normalize("NFC"), normalizedQuery);
         });
 
   const labelForKey = (key: string) => {
     if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) return gt`Add project`;
+    if (key === ADD_SPACE_ITEM_VALUE) return gt`New space`;
     if (key === ALL_PROJECTS_SCOPE_VALUE) return gt`All projects`;
-    return projectGroupByScopeKey.get(key)?.displayName ?? key;
+    return (
+      projectGroupByScopeKey.get(key)?.displayName ??
+      spaces.find((space) => space.key === key)?.name ??
+      key
+    );
   };
 
   const pinShortcutLabel = hasPopupContent
@@ -209,7 +234,15 @@ export function SidebarProjectScopeMenu({
       onOpenAddProject();
       return;
     }
-    if (key === ALL_PROJECTS_SCOPE_VALUE) {
+    if (key === ADD_SPACE_ITEM_VALUE) {
+      dispatchMenu({ type: "open-changed", open: false });
+      onEditSpace(null);
+      return;
+    }
+    const space = spaces.find((candidate) => candidate.key === key);
+    if (space) {
+      onSetProjectScopeKeys([space.key]);
+    } else if (key === ALL_PROJECTS_SCOPE_VALUE) {
       onSetProjectScopeKeys([]);
     } else {
       onSetProjectScopeKeys([key]);
@@ -223,6 +256,8 @@ export function SidebarProjectScopeMenu({
     environmentMachineById,
     pinShortcutLabel,
     scopeGroups,
+    spaces,
+    activeSpace,
   };
 
   return (
@@ -258,6 +293,7 @@ export function SidebarProjectScopeMenu({
         if (
           key !== ADD_PROJECT_SCOPE_ITEM_VALUE &&
           key !== ALL_PROJECTS_SCOPE_VALUE &&
+          projectGroupByScopeKey.has(key) &&
           eventDetails.event instanceof MouseEvent &&
           eventDetails.event.shiftKey
         ) {
@@ -281,7 +317,9 @@ export function SidebarProjectScopeMenu({
           />
         }
       >
-        {scopedProjectGroups.length > 1 ? (
+        {activeSpace ? (
+          <LayersIcon className="size-4" />
+        ) : scopedProjectGroups.length > 1 ? (
           <span className="flex shrink-0">
             {scopedProjectGroups.slice(0, 2).map((project, index) => (
               <span
@@ -382,7 +420,8 @@ export function SidebarProjectScopeMenu({
           aria-label={gt`Projects`}
           renderItem={(key, index) => {
             const label = labelForKey(key);
-            if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) {
+            if (key === ADD_PROJECT_SCOPE_ITEM_VALUE || key === ADD_SPACE_ITEM_VALUE) {
+              const AddIcon = key === ADD_SPACE_ITEM_VALUE ? LayersPlusIcon : FolderPlusIcon;
               return (
                 <ComboboxItem
                   key={key}
@@ -392,7 +431,7 @@ export function SidebarProjectScopeMenu({
                   hideIndicator
                   value={key}
                 >
-                  <FolderPlusIcon className="size-4 shrink-0" />
+                  <AddIcon className="size-4 shrink-0" />
                   <span dir="auto" className="min-w-0 truncate text-sm">
                     {label}
                   </span>
@@ -402,9 +441,12 @@ export function SidebarProjectScopeMenu({
               );
             }
             const project = projectGroupByScopeKey.get(key) ?? null;
+            const space = project ? undefined : spaces.find((candidate) => candidate.key === key);
             const isSelected = project
-              ? projectScopeKeySet.has(key)
-              : projectScopeKeys.length === 0;
+              ? activeSpace === null && projectScopeKeySet.has(key)
+              : space
+                ? activeSpace?.key === key
+                : projectScopeKeys.length === 0;
             return (
               <ComboboxItem
                 key={key}
@@ -428,13 +470,15 @@ export function SidebarProjectScopeMenu({
                       className="size-4 shrink-0"
                       defer
                     />
+                  ) : space ? (
+                    <LayersIcon className="size-4 shrink-0" />
                   ) : (
                     <FolderIcon className="size-4 shrink-0" />
                   )}
                 </ProjectScopeRowIcon>
                 <span
                   className="min-w-0 truncate text-sm"
-                  dir={project ? textDirection(label) : undefined}
+                  dir={project || space ? textDirection(label) : undefined}
                 >
                   {label}
                 </span>
@@ -473,6 +517,24 @@ export function SidebarProjectScopeMenu({
                       </Button>
                     }
                   />
+                ) : space ? (
+                  <Button
+                    size="icon-xs"
+                    variant="ghost-muted"
+                    className="ml-auto"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    title={gt`Edit space ${{ space: space.name }}`}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      dispatchMenu({ type: "open-changed", open: false });
+                      onEditSpace(space);
+                    }}
+                  >
+                    <PencilIcon className="size-3.5" />
+                  </Button>
                 ) : (
                   // Keeps "All projects" as tall as the project rows.
                   <span className="ml-auto size-7 shrink-0 sm:size-6" />

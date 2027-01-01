@@ -305,6 +305,7 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   "square.and.pencil": IconEdit,
   "square.on.square": IconCopy,
   "square.grid.2x2": IconApps,
+  "square.stack.3d.up": IconStack2,
   "square.split.2x1": IconLayoutColumns,
   star: IconStar,
   "star.fill": IconStarFilled,

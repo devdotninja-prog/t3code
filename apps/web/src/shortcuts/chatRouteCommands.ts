@@ -30,6 +30,7 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { environmentProjects } from "../state/projects";
 import {
   buildSidebarProjectSnapshots,
   resolveSidebarProjectScopeKeys,
@@ -175,6 +176,7 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
         const scopeKeys = resolveSidebarProjectScopeKeys({
           groups,
           keys: sidebarProjectScopeKeys,
+          spaceByProject: appAtomRegistry.get(environmentProjects.projectSpacesAtom),
           settings: selectProjectGroupingSettings(settings),
         });
         const { activeThread, activeDraftThread } = readThreadContext();

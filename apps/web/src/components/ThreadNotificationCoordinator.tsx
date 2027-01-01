@@ -776,6 +776,7 @@ export function startThreadNotifications(
     const scope = resolveSidebarProjectScope({
       groups,
       keys: sidebarProjectScopeKeys,
+      spaceByProject: registry.get(environmentProjects.projectSpacesAtom),
       settings,
     });
     scopedProjectKeys = scope.scopedProjectKeys;
@@ -791,6 +792,7 @@ export function startThreadNotifications(
   });
   const unsubscribeProjects = [
     registry.subscribe(environmentProjects.projectsAtom, syncSidebarScope),
+    registry.subscribe(environmentProjects.projectSpacesAtom, syncSidebarScope),
     registry.subscribe(primaryEnvironmentIdAtom, syncSidebarScope),
   ];
   const onSettings = () => {

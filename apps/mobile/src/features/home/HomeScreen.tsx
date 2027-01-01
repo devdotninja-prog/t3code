@@ -122,12 +122,14 @@ import { useThreadListShelfPreferences } from "../threads/use-thread-list-shelf-
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
 import {
   buildHomeProjectScopes,
+  buildHomeSpaceScopes,
   homeProjectDisplayNamesByKey,
   homeProjectIconFallbacksByKey,
   findHomeProjectScope,
   type HomeProjectSortOrder,
   sortHomeProjectScopes,
 } from "./homeThreadList";
+import { environmentProjects } from "../../state/projects";
 import { createSwipeRowActivation } from "./swipe-row-activation";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "./thread-swipe-actions";
 import { FabTopContext, useFabScroll } from "./FabScrollContext";
@@ -430,8 +432,13 @@ export function HomeScreen(props: HomeScreenProps) {
 
   const projectScopeKey = props.selectedProjectKey;
   // An archived project's filter reads as all projects, matching the filter menu.
+  const projectSpaces = useAtomValue(environmentProjects.projectSpacesAtom);
+  const spaceScopes = useMemo(
+    () => buildHomeSpaceScopes(projectScopes, projectSpaces),
+    [projectScopes, projectSpaces],
+  );
   const scopedProjectGroup = findHomeProjectScope(
-    pickableProjectGroups(projectScopes),
+    [...pickableProjectGroups(projectScopes), ...spaceScopes],
     projectScopeKey,
   );
   const projectDisplayNameByKey = useMemo(
@@ -1057,6 +1064,7 @@ export function HomeScreen(props: HomeScreenProps) {
         <ThreadListFilters
           gutter={sidebarSurface ? 8 : 0}
           environments={props.environments}
+          spaces={spaceScopes.map((scope) => ({ key: scope.key, label: scope.title }))}
           projects={pickableProjectGroups(
             sortHomeProjectScopes({
               scopes: projectScopes,

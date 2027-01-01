@@ -415,6 +415,62 @@ function clearProjectOverrideField(
   return Object.keys(next).length === 0 ? null : (next as ProjectSettingsOverrides);
 }
 
+/** Puts projects in a space, or in none when it is empty, without storing what they inherit. */
+export function planProjectSpaces(
+  environments: readonly ScopedSettingsEnvironment[],
+  changes: readonly {
+    readonly members: readonly { readonly environmentId: EnvironmentId; readonly id: ProjectId }[];
+    readonly space: string;
+  }[],
+  m: M = mSource,
+) {
+  const spaceByMember = new Map(
+    changes.flatMap(({ members, space }) =>
+      members.map((member) => [`${member.environmentId}:${member.id}`, space] as const),
+    ),
+  );
+  const members = changes.flatMap((change) => change.members);
+  const connected = new Set(environments.filter(isConnectedWithConfig).map((e) => e.environmentId));
+  // A project on an offline machine would silently keep its old space.
+  const serverWrites = members.every((member) => connected.has(member.environmentId))
+    ? environments.flatMap((environment): ScopedServerWrite[] => {
+        const own = members.filter((member) => member.environmentId === environment.environmentId);
+        const settings = environment.serverConfig?.settings;
+        if (own.length === 0 || !settings) return [];
+        return [
+          {
+            environmentId: environment.environmentId,
+            label: environment.label,
+            serverVersion: environment.serverConfig?.environment?.serverVersion,
+            previous: settings,
+            patch: {
+              projectSettingsOverrides: Object.fromEntries(
+                own.map((member) => {
+                  const space = spaceByMember.get(`${member.environmentId}:${member.id}`)!;
+                  return [
+                    member.id,
+                    space === settings.space
+                      ? clearProjectOverrideField(settings, member.id, ["space"], undefined)
+                      : patchProjectOverrides(settings, member.id, { space }),
+                  ];
+                }),
+              ),
+            },
+          },
+        ];
+      })
+    : [];
+  return {
+    clientPatch: {} as ClientSettingsPatch,
+    hasClientWrite: false,
+    serverWrites,
+    unavailableReason:
+      serverWrites.length > 0
+        ? null
+        : m(msg("Connect every machine with these projects and try again.")),
+  };
+}
+
 export function planScopedSettingsClear(
   scope: ResolvedSettingsScope,
   environments: readonly ScopedSettingsEnvironment[],

@@ -2,7 +2,7 @@ import type { ServerSettings } from "@t3tools/contracts/settings";
 import { mSource, msg, type M, type Msg } from "gt-i18n";
 
 /** Text settings mobile edits on a form of their own, saved to every selected environment. */
-export type TextSettingKey = "threadTitleInstructions" | "addProjectBaseDirectory";
+export type TextSettingKey = "threadTitleInstructions" | "addProjectBaseDirectory" | "space";
 
 export const TEXT_SETTINGS: Readonly<
   Record<
@@ -26,6 +26,14 @@ export const TEXT_SETTINGS: Readonly<
     title: msg("Base folder"),
     placeholder: "~/",
     footer: msg`Add project starts in this folder. Leave empty to use ${{ path: "~/" }}.`,
+    multiline: false,
+  },
+  space: {
+    title: msg({ context: "named set of projects, such as Work" })`Space`,
+    placeholder: msg({ context: "no space is set" })`None`,
+    footer: msg(
+      "Projects with the same space, such as Work, can be shown on their own in the thread list.",
+    ),
     multiline: false,
   },
 };

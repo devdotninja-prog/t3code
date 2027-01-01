@@ -115,9 +115,36 @@ describe("environment grouping", () => {
     const scope = resolveSidebarProjectScope({
       groups: buildSidebarProjectSnapshots({ ...input, excludedEnvironmentIds: remoteOnly }),
       keys: restored,
+      spaceByProject: new Map(),
     });
     expect(scope.projectScopeKeys).toEqual(keys);
     expect(scope.scopedProjectKeys).toEqual(new Set(["env-remote:project-1"]));
+  });
+
+  it("filters by the projects a space holds now, and by none once it is gone", () => {
+    const groups = buildSidebarProjectSnapshots({
+      projects: ["api", "web", "game"].map((name) =>
+        makeProject({ id: ProjectId.make(name), workspaceRoot: `/tmp/${name}` }),
+      ),
+      settings: defaultGroupingSettings,
+      primaryEnvironmentId,
+      resolveEnvironmentLabel: () => null,
+    });
+    const shown = (spaces: Record<string, string>) =>
+      resolveSidebarProjectScope({
+        groups,
+        keys: ["space:work"],
+        spaceByProject: new Map(
+          Object.entries(spaces).map(([id, space]) => [
+            `${primaryEnvironmentId}\u0000${id}`,
+            space,
+          ]),
+        ),
+        canClearMissingScope: true,
+      }).projectGroups.map((group) => group.id);
+    expect(shown({ api: "Work", game: "Personal" })).toEqual(["api"]);
+    expect(shown({ api: "Work", web: "work", game: "Personal" })).toEqual(["api", "web"]);
+    expect(shown({ game: "Personal" })).toEqual([]);
   });
 
   it("dedupes stale project rows before logical grouping", () => {

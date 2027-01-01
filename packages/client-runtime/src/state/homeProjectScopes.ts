@@ -16,6 +16,7 @@ import {
   projectDisplayNamesByKey,
   resolveScratchProjectScopeKey,
 } from "./projectGrouping.ts";
+import { buildProjectSpaces } from "./projectSpaces.ts";
 import { getThreadSortTimestamp, toSortableTimestamp } from "./threadSort.ts";
 
 /** The project choices of a mobile thread list's filter: one per project group. */
@@ -29,6 +30,8 @@ export interface HomeProjectScope {
   readonly projectRefs: ReadonlyArray<ScopedProjectRef>;
   readonly pinned: boolean;
   readonly archived: boolean;
+  /** Set when the filter is a space: the project scopes it covers. */
+  readonly spaceScopes?: ReadonlyArray<HomeProjectScope>;
 }
 
 const projectKey = (environmentId: EnvironmentId, projectId: ProjectId) =>
@@ -77,6 +80,27 @@ export function buildHomeProjectScopes(
       archived: group.archived,
     };
   });
+}
+
+/** One filter choice per space, covering all its projects. */
+export function buildHomeSpaceScopes(
+  scopes: ReadonlyArray<HomeProjectScope>,
+  spaceByProject: ReadonlyMap<string, string>,
+): ReadonlyArray<HomeProjectScope> {
+  return buildProjectSpaces(
+    pickableProjectGroups(scopes),
+    (scope) => scope.projectRefs,
+    spaceByProject,
+  ).map(({ key, name, groups }) => ({
+    key,
+    title: name,
+    representative: groups[0]!.representative,
+    projects: groups.flatMap((scope) => scope.projects),
+    projectRefs: groups.flatMap((scope) => scope.projectRefs),
+    pinned: false,
+    archived: false,
+    spaceScopes: groups,
+  }));
 }
 
 /** For each checkout, the projects in its group whose icons its rows try when it has none. */
@@ -241,9 +265,9 @@ export function buildBoringProjectFolderScopes(input: {
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly filterScope: HomeProjectScope | null;
 }): ReadonlyArray<HomeProjectScope> {
-  if (input.filterScope !== null) return [input.filterScope];
+  if (input.filterScope !== null && !input.filterScope.spaceScopes) return [input.filterScope];
   const sorted = sortHomeProjectScopes({
-    scopes: input.projectScopes,
+    scopes: input.filterScope?.spaceScopes ?? input.projectScopes,
     threads: input.threads,
     pendingTasks: [],
     projectSortOrder: "updated_at",

@@ -13,6 +13,7 @@ import type {
 export function ThreadListFilters(props: {
   readonly environments: ReadonlyArray<HomeListFilterMenuEnvironment>;
   readonly projects: ReadonlyArray<HomeListFilterMenuProject>;
+  readonly spaces: ReadonlyArray<HomeListFilterMenuProject>;
   readonly selectedEnvironmentId: EnvironmentId | null;
   readonly selectedProjectKey: string | null;
   readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
@@ -30,6 +31,7 @@ export function ThreadListFilters(props: {
   const selectedProject = props.projects.find(
     (project) => project.key === props.selectedProjectKey,
   );
+  const selectedSpace = props.spaces.find((space) => space.key === props.selectedProjectKey);
   return (
     <ScrollView
       horizontal
@@ -68,6 +70,26 @@ export function ThreadListFilters(props: {
           }
         }}
       />
+      {props.spaces.length > 0 ? (
+        <ListFilterMenu
+          label={selectedSpace?.label ?? gt`All spaces`}
+          accessibilityLabel={gt`Filter threads by space`}
+          active={selectedSpace !== undefined}
+          actions={[
+            {
+              id: "all",
+              title: gt`All spaces`,
+              state: selectedSpace === undefined ? "on" : "off",
+            },
+            ...props.spaces.map((space) => ({
+              id: space.key,
+              title: space.label,
+              state: space === selectedSpace ? ("on" as const) : ("off" as const),
+            })),
+          ]}
+          onSelect={(id) => props.onProjectChange(id === "all" ? null : id)}
+        />
+      ) : null}
       <ListFilterMenu
         label={selectedProject?.label ?? gt`All projects`}
         accessibilityLabel={gt`Filter threads by project`}

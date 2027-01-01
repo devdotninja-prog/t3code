@@ -85,7 +85,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 
-import { ChevronDownIcon, ListFilterIcon, PlusIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, LayersIcon, ListFilterIcon, PlusIcon, XIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -127,6 +127,7 @@ import {
   projectDisplayNamesByKey,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
+import { buildProjectSpaces } from "@t3tools/client-runtime/state/project-spaces";
 import {
   buildSidebarProjectPickerEntries,
   projectGroupsSpanEnvironments,
@@ -282,6 +283,7 @@ import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
+import { ProjectSpaceDialog } from "./sidebar/ProjectSpaceDialog";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
 import {
   composerDraftHasUserContent,
@@ -1248,14 +1250,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // loaded. The stored keys are left alone, so the scope returns with its project.
   // An archived project's scope reads as all projects, matching the menu.
   const scopeGroups = pickableProjectGroups(projectGroups);
+  const spaceByProject = useAtomValue(environmentProjects.projectSpacesAtom);
   const resolveProjectScope = (keys: readonly string[]) =>
     resolveSidebarProjectScope({
       groups: projectGroups,
       keys,
+      spaceByProject,
       settings: projectGroupingSettings,
       canClearMissingScope: allProjectSnapshotsReady && allProjectConfigsReady,
     });
   const chosenProjectScope = resolveProjectScope(persistedProjectScopeKeys);
+  const spaces = buildProjectSpaces(
+    scopeGroups,
+    (group) => group.memberProjectRefs,
+    spaceByProject,
+  );
+  const activeSpace = spaces.find((space) => persistedProjectScopeKeys.includes(space.key)) ?? null;
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
@@ -1301,6 +1311,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeKeyInPlace,
     isSearching: !showThreadList,
     scopedProjectKeys: chosenProjectScope.scopedProjectKeys,
+    keepsScope: activeSpace !== null,
     delegatedUnderParent,
     // An unsent draft's key names no thread, so it never scans the list.
     findThread: (key) =>
@@ -1333,6 +1344,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ? chosenProjectScope
     : resolveProjectScope(widenedProjectScopeKeys);
   const projectScopeKey = JSON.stringify([projectScopeKeys, excludedIds]);
+  const [spaceEditor, setSpaceEditor] = useState<{
+    readonly space: (typeof spaces)[number] | null;
+  } | null>(null);
   const changeEnvironmentFilter = useStableCallback((next: ReadonlySet<EnvironmentId>) => {
     const keys = filterSidebarProjectScopeKeysByEnvironment({
       groups: projectGroups,
@@ -1349,10 +1363,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       sidebarProjectScopeKeys: [...keys],
     });
   });
-  const toggleProjectScopeKey = useStableCallback((key: string) =>
+  const toggleProjectScopeKey = useStableCallback((key: string) => {
+    // Changing one project leaves the space and keeps the rest of its projects.
+    const keys = activeSpace ? projectScopeKeys : persistedProjectScopeKeys;
     setProjectScopeKeys(
       projectScopeKeys.includes(key)
-        ? persistedProjectScopeKeys.filter(
+        ? keys.filter(
             (candidate) =>
               resolveSidebarProjectScopeKey({
                 groups: projectGroups,
@@ -1360,9 +1376,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 settings: projectGroupingSettings,
               }) !== key,
           )
-        : [...persistedProjectScopeKeys, key],
-    ),
-  );
+        : [...keys, key],
+    );
+  });
   // The widened scope outlives the reveal, so it is written back to the persisted
   // scope. Route changes arrive from history, links and the palette, and only this
   // component holds the project groups that decide a widening, so no single
@@ -3897,6 +3913,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               if (showRecentSearches) clearSearchHighlight();
             }}
           >
+            {spaceEditor ? (
+              <ProjectSpaceDialog
+                space={spaceEditor.space}
+                spaces={spaces}
+                projectGroups={scopeGroups}
+                initialProjectKeys={activeSpace ? [] : projectScopeKeys}
+                onSaved={(spaceKey) => {
+                  // A new space opens; an edited one keeps the filter unless it was on.
+                  if (!spaceEditor.space || spaceEditor.space.key === activeSpace?.key) {
+                    setProjectScopeKeys(spaceKey === null ? [] : [spaceKey]);
+                  }
+                }}
+                onClose={() => setSpaceEditor(null)}
+              />
+            ) : null}
             <SidebarThreadHeader
               hasProjects={projects.length > 0 || excludedIds.length > 0}
               projectScope={
@@ -3908,6 +3939,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   scopeGroups={scopeGroups}
                   scopedProjectGroups={scopedProjectGroups}
                   projectScopeKeys={projectScopeKeys}
+                  spaces={spaces}
+                  activeSpace={activeSpace}
+                  onEditSpace={(space) => setSpaceEditor({ space })}
                   showProjectEnvironments={showProjectEnvironments}
                   primaryEnvironmentId={primaryEnvironmentId}
                   environmentMachineById={environmentMachineById}
@@ -3953,9 +3987,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   <span className="sr-only">
                     <T>Show all projects</T>
                   </span>
-                  <ListFilterIcon aria-hidden />
+                  {activeSpace ? <LayersIcon aria-hidden /> : <ListFilterIcon aria-hidden />}
                   <span className="truncate" dir="auto">
-                    {scopedProjectGroups.map((project) => project.displayName).join(", ")}
+                    {activeSpace?.name ??
+                      scopedProjectGroups.map((project) => project.displayName).join(", ")}
                   </span>
                   <XIcon aria-hidden />
                 </SharedTooltipTrigger>
