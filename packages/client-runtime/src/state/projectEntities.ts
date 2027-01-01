@@ -21,7 +21,7 @@ export function createEnvironmentProjectAtoms(input: {
   ) => Atom.Atom<OrchestrationV2ShellSnapshot | null>;
   readonly serverConfigValueAtom?: (
     environmentId: EnvironmentId,
-  ) => Atom.Atom<Pick<ServerConfig, "scratchWorkspaceRoot"> | null>;
+  ) => Atom.Atom<Pick<ServerConfig, "scratchWorkspaceRoot" | "settings"> | null>;
 }) {
   const environmentProjectsAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make(
@@ -123,6 +123,28 @@ export function createEnvironmentProjectAtoms(input: {
     return true;
   }).pipe(Atom.withLabel("environment-project-configs-ready"));
 
+  let previousSpaces: ReadonlyMap<string, string> = new Map();
+  /** The space each project is in, by `projectKey`. Projects without one are absent. */
+  const projectSpacesAtom = Atom.make((get) => {
+    const next = new Map<string, string>();
+    for (const ref of get(projectRefsAtom)) {
+      const settings = input.serverConfigValueAtom
+        ? get(input.serverConfigValueAtom(ref.environmentId))?.settings
+        : undefined;
+      const space =
+        settings?.projectSettingsOverrides[ref.projectId]?.space ?? settings?.space ?? "";
+      if (space !== "") next.set(projectKey(ref), space);
+    }
+    if (
+      next.size === previousSpaces.size &&
+      [...next].every(([key, space]) => previousSpaces.get(key) === space)
+    ) {
+      return previousSpaces;
+    }
+    previousSpaces = next;
+    return previousSpaces;
+  }).pipe(Atom.withLabel("environment-project-spaces"));
+
   return {
     environmentProjectsAtom,
     environmentProjectIndexAtom,
@@ -130,6 +152,7 @@ export function createEnvironmentProjectAtoms(input: {
     projectRefsAtom,
     projectsAtom,
     projectConfigsReadyAtom,
+    projectSpacesAtom,
     projectAtom: (ref: ScopedProjectRef) => projectAtomFamily(projectKey(ref)),
   };
 }

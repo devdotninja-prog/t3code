@@ -107,6 +107,7 @@ const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettin
     "sidebarAutoSettleKeepPullRequests",
     "textGenerationModelSelection",
     "threadTitleInstructions",
+    "space",
   ],
   "source-control": [
     "sourceControlWritingStyle",
@@ -578,6 +579,15 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     targets={displayTargets}
                     disabled={disabledFor("threadTitleInstructions")}
                     onPress={() => setTextSetting("threadTitleInstructions")}
+                  />
+                </SettingsSection>
+                <SettingsSection footer={managed("space")}>
+                  <TextSettingRow
+                    icon="square.stack.3d.up"
+                    setting="space"
+                    targets={displayTargets}
+                    disabled={disabledFor("space")}
+                    onPress={() => setTextSetting("space")}
                   />
                 </SettingsSection>
                 {projectSelected ? null : (

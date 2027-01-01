@@ -116,6 +116,8 @@ export function resolveSidebarRouteReveal<T extends RevealableThread>(input: {
   readonly routeKeyInPlace: boolean;
   readonly isSearching: boolean;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
+  /** True in a space, which shows only its own projects. */
+  readonly keepsScope: boolean;
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly findThread: (key: string) => T | undefined;
 }): { readonly pendingKey: string | null; readonly hiddenThread: T | null } {
@@ -130,5 +132,10 @@ export function resolveSidebarRouteReveal<T extends RevealableThread>(input: {
     filterVisibleThreadListThreads([thread], { scopedProjectKeys, delegatedUnderParent }).length ===
       0 &&
     filterVisibleThreadListThreads([thread], { delegatedUnderParent }).length === 1;
+  if (hiddenByScope && input.keepsScope) {
+    // Settled, so the filter chosen after the space is not widened for this thread.
+    completeSidebarRouteReveal(reveal);
+    return { pendingKey: null, hiddenThread: null };
+  }
   return { pendingKey, hiddenThread: hiddenByScope ? thread : null };
 }

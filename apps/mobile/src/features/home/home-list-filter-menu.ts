@@ -49,6 +49,7 @@ export function buildHomeListFilterMenuItems(
   props: {
     readonly environments: ReadonlyArray<HomeListFilterMenuEnvironment>;
     readonly projects: ReadonlyArray<HomeListFilterMenuProject>;
+    readonly spaces: ReadonlyArray<HomeListFilterMenuProject>;
     readonly selectedEnvironmentId: EnvironmentId | null;
     readonly selectedProjectKey: string | null;
     readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
@@ -88,6 +89,28 @@ export function buildHomeListFilterMenuItems(
       ],
     },
   ];
+
+  // A space and a project are one choice: picking either replaces the other.
+  if (props.spaces.length > 0) {
+    items.push({
+      id: "space",
+      title: resolve(msg({ context: "named set of projects, such as Work" })`Space`),
+      items: [
+        {
+          id: "space:all",
+          title: resolve(msg("All spaces")),
+          selected: !props.spaces.some((space) => space.key === props.selectedProjectKey),
+          onPress: () => props.onProjectChange(null),
+        },
+        ...props.spaces.map((space) => ({
+          id: space.key,
+          title: space.label,
+          selected: props.selectedProjectKey === space.key,
+          onPress: () => props.onProjectChange(space.key),
+        })),
+      ],
+    });
+  }
 
   if (props.projects.length > 0) {
     items.push({

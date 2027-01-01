@@ -84,12 +84,14 @@ import {
 } from "../home/home-list-filter-menu";
 import {
   buildHomeProjectScopes,
+  buildHomeSpaceScopes,
   homeProjectDisplayNamesByKey,
   homeProjectIconFallbacksByKey,
   resolveHomeProjectFilterScope,
   sortHomeProjectScopes,
 } from "../home/homeThreadList";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "../home/thread-swipe-actions";
+import { environmentProjects } from "../../state/projects";
 import { usePendingTaskListActions } from "../home/usePendingTaskListActions";
 import { useThreadListActions } from "../home/useThreadListActions";
 import { useFabScroll } from "../home/FabScrollContext";
@@ -275,7 +277,16 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     () => homeProjectDisplayNamesByKey(projects, projectScopes),
     [projects, projectScopes],
   );
-  const selectedProjectScope = resolveHomeProjectFilterScope(projectScopes, projects, options);
+  const projectSpaces = useAtomValue(environmentProjects.projectSpacesAtom);
+  const spaceScopes = useMemo(
+    () => buildHomeSpaceScopes(projectScopes, projectSpaces),
+    [projectScopes, projectSpaces],
+  );
+  const selectedProjectScope = resolveHomeProjectFilterScope(
+    [...projectScopes, ...spaceScopes],
+    projects,
+    options,
+  );
   // This map reaches LegendList's extraData, which re-renders every row whenever it changes
   // identity; the hook keeps it stable.
   const {
@@ -820,6 +831,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           {
             environments,
             projects: projectFilterOptions,
+            spaces: spaceScopes.map((scope) => ({ key: scope.key, label: scope.title })),
             selectedEnvironmentId: options.selectedEnvironmentId,
             selectedProjectKey,
             onEnvironmentChange: setSelectedEnvironmentId,

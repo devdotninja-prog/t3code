@@ -60,6 +60,7 @@ import {
 import {
   buildBoringProjectFolderScopes,
   buildHomeProjectScopes,
+  buildHomeSpaceScopes,
   homeProjectDisplayNamesByKey,
   homeProjectIconFallbacksByKey,
   resolveHomeProjectFilterScope,
@@ -752,7 +753,12 @@ function ChatsContent() {
       ),
     [projectScopes, threads],
   );
-  const projectScope = resolveHomeProjectFilterScope(projectScopes, projects, {
+  const projectSpaces = useAtomValue(environmentProjects.projectSpacesAtom);
+  const spaceScopes = useMemo(
+    () => buildHomeSpaceScopes(projectScopes, projectSpaces),
+    [projectScopes, projectSpaces],
+  );
+  const projectScope = resolveHomeProjectFilterScope([...projectScopes, ...spaceScopes], projects, {
     selectedProjectKey: savedFilters.projectKey,
     projectGroupingMode,
   });
@@ -782,13 +788,27 @@ function ChatsContent() {
         environmentFilter,
         (value) => saveFilters({ environmentId: value === "all" ? null : value }),
       ),
+      // A space and a project are one choice: picking either replaces the other.
+      ...(spaceScopes.length > 0
+        ? [
+            filterGroup(
+              m(msg({ context: "named set of projects, such as Work" })`Space`),
+              [
+                { value: "all", label: m(msg("All spaces")) },
+                ...spaceScopes.map((scope) => ({ value: scope.key, label: scope.title })),
+              ],
+              spaceScopes.some((scope) => scope.key === projectFilter) ? projectFilter : "all",
+              (value) => saveFilters({ projectKey: value === "all" ? null : value }),
+            ),
+          ]
+        : []),
       filterGroup(
         m(msg({ context: "filter menu heading" })`Project`),
         [
           { value: "all", label: m(msg("All projects")) },
           ...projectOptions.map((scope) => ({ value: scope.key, label: scope.title })),
         ],
-        projectFilter,
+        spaceScopes.some((scope) => scope.key === projectFilter) ? "all" : projectFilter,
         (value) => saveFilters({ projectKey: value === "all" ? null : value }),
       ),
     ];
@@ -801,6 +821,7 @@ function ChatsContent() {
     projectFilter,
     projectOptions,
     saveFilters,
+    spaceScopes,
   ]);
   const listChips: ReadonlyArray<FilterGroup | ChipButton> = chipGroups;
 

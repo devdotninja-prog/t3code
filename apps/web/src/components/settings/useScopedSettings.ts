@@ -17,7 +17,7 @@ import { useMessages, msg } from "gt-react";
 import { persistClientSettingsPatch, useMergedSettings } from "../../hooks/useSettings";
 
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { readEnvironment } from "../../state/environments";
+import { readEnvironment, useEnvironments } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { toastManager } from "../ui/toast";
@@ -27,6 +27,7 @@ import {
   narrowSettingsScope,
   pendingScopedWritesAtom,
   planProjectOverridesClear,
+  planProjectSpaces,
   planScopedSettingsClear,
   planScopedSettingsPatch,
   scopedSettingsSource,
@@ -199,6 +200,15 @@ export function useClearScopedSettings() {
       planScopedSettingsClear(context.scope, current, keys, field, m),
     );
   };
+}
+
+/** Moves project groups into or out of a space, each on its own machines. */
+export function useSetProjectSpaces() {
+  const m = useMessages();
+  const { environments } = useEnvironments();
+  const run = useRunScopedPlan();
+  return (changes: Parameters<typeof planProjectSpaces>[1], onFailed?: () => void) =>
+    run(environments, (current) => planProjectSpaces(current, changes, m), onFailed);
 }
 
 export function useClearProjectOverrides() {

@@ -10,6 +10,7 @@ import {
   selectGroupDefaultProject,
   type ProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
+import { buildProjectSpaces } from "@t3tools/client-runtime/state/project-spaces";
 import { selectProjectWithProvider } from "@t3tools/client-runtime/state/new-thread-project";
 import { msg, mSource, type Msg } from "gt-react";
 
@@ -114,12 +115,26 @@ export function resolveSidebarProjectScopeKey(input: {
 
 export function resolveSidebarProjectScopeKeys(input: {
   readonly groups: ReadonlyArray<SidebarProjectSnapshot>;
+  /** Project keys, or a space's key, which stands for the projects in it now. */
   readonly keys: ReadonlyArray<string>;
+  readonly spaceByProject: ReadonlyMap<string, string>;
   readonly settings?: ProjectGroupingSettings;
   readonly canClearMissingScope?: boolean;
 }): string[] {
+  const spaces = buildProjectSpaces(
+    input.groups,
+    (group) => group.memberProjectRefs,
+    input.spaceByProject,
+  );
   return [
-    ...new Set(input.keys.flatMap((key) => resolveSidebarProjectScopeKey({ ...input, key }) ?? [])),
+    ...new Set(
+      input.keys.flatMap(
+        (key) =>
+          spaces.find((space) => space.key === key)?.groups.map((group) => group.projectKey) ??
+          resolveSidebarProjectScopeKey({ ...input, key }) ??
+          [],
+      ),
+    ),
   ];
 }
 

@@ -11,6 +11,7 @@ import {
   scopeProjectRef,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
+import { projectKey } from "@t3tools/client-runtime/state/entities";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import * as shelfHooks from "../state/olderSettledShelf";
@@ -85,6 +86,18 @@ vi.mock(import("../state/server"), async (original) => {
     { key: "mod+shift+[", command: "thread.previous" },
   ]);
   return { ...(await original()), primaryServerKeybindingsAtom: Atom.make(keybindings) };
+});
+const projectSpaces = vi.hoisted(() => ({ current: new Map<string, string>() }));
+vi.mock(import("../state/projects"), async (original) => {
+  const { Atom } = await import("effect/reactivity");
+  const actual = await original();
+  return {
+    ...actual,
+    environmentProjects: {
+      ...actual.environmentProjects,
+      projectSpacesAtom: Atom.make(() => projectSpaces.current).pipe(Atom.setIdleTTL(0)),
+    },
+  };
 });
 vi.mock("../commandPaletteBus", () => ({
   openCommandPalette: vi.fn(),
@@ -243,14 +256,25 @@ it("offers a way back when the environment filter hides every thread", async () 
 });
 
 // regression: #33251 opening a thread outside the project filter reset it to All projects
-it("keeps unrelated projects filtered out when a thread outside the filter opens", async () => {
+it.each([
+  { filter: "a project", space: "", addsProject: true },
+  { filter: "a space", space: "Work", addsProject: false },
+])("opens a thread outside $filter without listing unrelated projects", async (scenario) => {
   using stack = new DisposableStack();
   const ui = useUiStateStore.getState();
   stack.defer(() => useUiStateStore.setState(ui, true));
   const [filtered, opened, unrelated] = [project("web"), project("api"), project("docs")];
   useUiStateStore.setState({
-    sidebarProjectScopeKeys: [`local:${filtered.workspaceRoot}`],
+    sidebarProjectScopeKeys: [scenario.space ? "space:work" : `local:${filtered.workspaceRoot}`],
     sidebarExcludedEnvironmentIds: [],
+  });
+  if (scenario.space) {
+    projectSpaces.current = new Map([
+      [projectKey(scopeProjectRef(filtered.environmentId, filtered.id)), scenario.space],
+    ]);
+  }
+  stack.defer(() => {
+    projectSpaces.current = new Map();
   });
   const openedThread = threadShell(opened.id, 1);
   vi.mocked(useProjects).mockReturnValue([filtered, opened, unrelated]);
@@ -280,8 +304,14 @@ it("keeps unrelated projects filtered out when a thread outside the filter opens
     threadRef: scopeThreadRef(openedThread.environmentId, openedThread.id),
   });
   await screen.rerender(sidebar());
-  await expect.element(screen.getByText("Thread 1").first()).toBeInTheDocument();
-  expect(useUiStateStore.getState().sidebarProjectScopeKeys).not.toEqual([]);
+  if (scenario.addsProject) {
+    await expect.element(screen.getByText("Thread 1").first()).toBeInTheDocument();
+  } else {
+    await expect.element(screen.getByText("Thread 1")).not.toBeInTheDocument();
+  }
+  expect(useUiStateStore.getState().sidebarProjectScopeKeys).toHaveLength(
+    scenario.addsProject ? 2 : 1,
+  );
   await expect.element(screen.getByText("Thread 2")).not.toBeInTheDocument();
 });
 
@@ -560,7 +590,7 @@ describe("sidebar render isolation", () => {
     expect(rowRenders() - beforeOpen, "opening Projects menu re-rendered thread rows").toBe(0);
 
     const mountedOnOpen = document.querySelectorAll('[data-slot="combobox-item"]');
-    expect(mountedOnOpen[0]?.getAttribute("aria-setsize")).toBe("122");
+    expect(mountedOnOpen[0]?.getAttribute("aria-setsize")).toBe("123");
     expect(requestedMenuProjectCwds().size).toBeLessThan(mountedOnOpen.length);
 
     // Highlight an early option via keyboard before manually scrolling far away;

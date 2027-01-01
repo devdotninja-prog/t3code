@@ -116,6 +116,7 @@ const PAGE_PROJECT_KEYS: Record<ServerSettingsPage, readonly ProjectScopedServer
     "sidebarAutoSettleKeepPullRequests",
     "textGenerationModelSelection",
     "threadTitleInstructions",
+    "space",
   ],
   "source-control": [
     "sourceControlWritingStyle",
@@ -885,6 +886,9 @@ export function ServerSettingsScreen() {
             >
               {modelRow("textGenerationModelSelection", "brain", m(msg("Model")))}
               {textRow("threadTitleInstructions", "textformat")}
+            </GroupedSection>
+            <GroupedSection {...footerOf(managed("space"))}>
+              {textRow("space", "square.stack.3d.up")}
             </GroupedSection>
             {projectSelected ? null : (
               <GroupedSection

@@ -1,3 +1,4 @@
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ServerConfig } from "@t3tools/contracts/server";
 import * as Atom from "effect/reactivity/Atom";
@@ -28,7 +29,9 @@ function makeHarness(withConfig = true) {
     }),
   );
   const configAtom = Atom.family((_environmentId: EnvironmentId) =>
-    Atom.make<(Pick<ServerConfig, "scratchWorkspaceRoot"> & { revision?: number }) | null>(null),
+    Atom.make<
+      (Pick<ServerConfig, "scratchWorkspaceRoot" | "settings"> & { revision?: number }) | null
+    >(null),
   );
   const catalogValueAtom = Atom.make({
     isReady: true,
@@ -64,6 +67,7 @@ describe("project scratch identity", () => {
       const source = registry.get(snapshotAtom(environmentId));
       registry.set(configAtom(environmentId), {
         scratchWorkspaceRoot: `${v2Project.workspaceRoot}/`,
+        settings: DEFAULT_SERVER_SETTINGS,
       });
       const next = registry.get(projects.projectsAtom);
 
@@ -78,11 +82,15 @@ describe("project scratch identity", () => {
 
       registry.set(configAtom(environmentId), {
         scratchWorkspaceRoot: v2Project.workspaceRoot,
+        settings: DEFAULT_SERVER_SETTINGS,
         revision: 1,
       });
       expect(registry.get(projects.projectsAtom)).toBe(next);
 
-      registry.set(configAtom(environmentId), { scratchWorkspaceRoot: "/repo" });
+      registry.set(configAtom(environmentId), {
+        scratchWorkspaceRoot: "/repo",
+        settings: DEFAULT_SERVER_SETTINGS,
+      });
       const changedRoot = registry.get(projects.projectsAtom);
       expect(changedRoot[0]).not.toHaveProperty("isScratch");
       expect(changedRoot[1]?.isScratch).toBe(true);

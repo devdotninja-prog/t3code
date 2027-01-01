@@ -41,9 +41,11 @@ import {
 } from "./home-route-visibility";
 import {
   buildHomeProjectScopes,
+  buildHomeSpaceScopes,
   resolveHomeProjectFilterScope,
   sortHomeProjectScopes,
 } from "./homeThreadList";
+import { environmentProjects } from "../../state/projects";
 import { usePendingTaskListActions } from "./usePendingTaskListActions";
 import { useThreadListActions } from "./useThreadListActions";
 import {
@@ -170,6 +172,12 @@ export function HomeRouteScreen() {
       ),
     [listOptions.projectGroupingMode, projects, selectedEnvironmentId, m],
   );
+  const projectSpaces = useAtomValue(environmentProjects.projectSpacesAtom);
+  const spaceScopes = useMemo(
+    () => buildHomeSpaceScopes(projectScopes, projectSpaces),
+    [projectScopes, projectSpaces],
+  );
+  const spaceFilterOptions = spaceScopes.map((scope) => ({ key: scope.key, label: scope.title }));
   const projectFilterOptions = useMemo(
     () =>
       pickableProjectGroups(
@@ -186,7 +194,8 @@ export function HomeRouteScreen() {
     [projectScopes, threads],
   );
   const selectedProjectKey =
-    resolveHomeProjectFilterScope(projectScopes, projects, listOptions)?.key ?? null;
+    resolveHomeProjectFilterScope([...projectScopes, ...spaceScopes], projects, listOptions)?.key ??
+    null;
   const selectionResetKey = `${selectedEnvironmentId ?? "all"}:${selectedProjectKey ?? "all"}:${searchQuery.trim()}`;
   const [lastSelectionResetKey, setLastSelectionResetKey] = useState(selectionResetKey);
   const resetSelection = lastSelectionResetKey !== selectionResetKey;
@@ -227,6 +236,7 @@ export function HomeRouteScreen() {
             {
               environments,
               projects: projectFilterOptions,
+              spaces: spaceFilterOptions,
               selectedEnvironmentId,
               selectedProjectKey,
               onEnvironmentChange: setSelectedEnvironmentId,

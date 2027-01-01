@@ -960,10 +960,28 @@ describe("resolveSidebarRouteReveal", () => {
         routeKeyInPlace: false,
         isSearching: false,
         scopedProjectKeys,
+        keepsScope: false,
         delegatedUnderParent: new Set(),
         findThread,
       }),
     ).toEqual({ pendingKey: hiddenKey, hiddenThread: hidden });
+  });
+
+  it("keeps a space as chosen, also once the user leaves it for another filter", () => {
+    const reveal = { observedKey: null, pendingKey: null };
+    const open = (keepsScope: boolean) =>
+      resolveSidebarRouteReveal({
+        reveal,
+        routeKey: hiddenKey,
+        routeKeyInPlace: false,
+        isSearching: false,
+        scopedProjectKeys,
+        keepsScope,
+        delegatedUnderParent: new Set(),
+        findThread,
+      }).hiddenThread;
+    expect(open(true)).toBeNull();
+    expect(open(false)).toBeNull();
   });
 });
 
